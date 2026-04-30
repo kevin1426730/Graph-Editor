@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='6' cy='18' r='3' fill='%234f6ef7'/%3E%3Ccircle cx='18' cy='6' r='3' fill='%234f6ef7'/%3E%3Ccircle cx='18' cy='18' r='3' fill='%234f6ef7'/%3E%3Cline x1='6' y1='18' x2='18' y2='6' stroke='%234f6ef7' stroke-width='2'/%3E%3Cline x1='18' y1='6' x2='18' y2='18' stroke='%234f6ef7' stroke-width='2'/%3E%3C/svg%3E">
+    <title>Graph Editor – 在线建图工具</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        :root {
+            --bg: #f8f9fb;
+            --panel-bg: #ffffff;
+            --text: #2c3e50;
+            --text-secondary: #5a6c7d;
+            --border: #e2e8f0;
+            --accent: #4f6ef7;
+            --accent-hover: #3b54d4;
+            --danger: #e74c5e;
+            --danger-hover: #c0393f;
+            --shadow: 0 2px 12px rgba(0,0,0,0.06);
+            --shadow-lg: 0 8px 32px rgba(0,0,0,0.10);
+            --radius: 10px;
+            --radius-sm: 6px;
+            --transition: 0.2s cubic-bezier(0.4,0,0.2,1);
+            --node-default: #5b8def;
+            --node-selected: #f59e0b;
+            --node-connected: #ef6c6c;
+            --edge-color: #94a3b8;
+            --edge-selected: #f59e0b;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: #eef1f5;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            user-select: none;
+        }
+
+        .header {
+            background: #fff;
+            border-bottom: 1px solid var(--border);
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+            z-index: 10;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+        }
+
+            .header .logo-area {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+
+            .header .logo-icon {
+                width: 34px;
+                height: 34px;
+                background: linear-gradient(135deg, #4f6ef7, #6c8cff);
+                border-radius: 8px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #fff;
+                font-size: 18px;
+                font-weight: 700;
+            }
+
+            .header h1 {
+                font-size: 1.2rem;
+                font-weight: 700;
+                color: var(--text);
+                letter-spacing: -0.3px;
+            }
+
+            .header .header-actions {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+
+        .lang-btn {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            border: 2px solid var(--border);
+            background: #fff;
+            cursor: pointer;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: var(--transition);
+            position: relative;
+            color: #555;
+        }
+
+            .lang-btn:hover {
+                border-color: var(--accent);
+                background: #f5f7ff;
+                box-shadow: 0 0 0 4px rgba(79,110,247,0.08);
+            }
+
+            .lang-btn .tooltip {
+                position: absolute;
+                bottom: -32px;
+                left: 50%;
+                transform: translateX(-50%);
+                background: #333;
+                color: #fff;
+                font-size: 0.7rem;
+                padding: 4px 10px;
+                border-radius: 4px;
+                white-space: nowrap;
+                pointer-events: none;
+                opacity: 0;
+                transition: opacity 0.2s;
+                font-family: 'Inter','Segoe UI',system-ui,sans-serif;
+                letter-spacing: 0;
+            }
+
+            .lang-btn:hover .tooltip {
+                opacity: 1;
+            }
+
+        .main-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .graph-area {
+            flex: 1;
+            position: relative;
+            cursor: default;
+            background: #fdfdfe;
+            background-image: radial-gradient(circle, #dce3ea 0.8px, transparent 0.8px);
+            background-size: 22px 22px;
+            min-width: 0;
+        }
+
+            .graph-area svg {
+                width: 100%;
+                height: 100%;
+                display: block;
+            }
+
+            .graph-area .zoom-hint {
+                position: absolute;
+                bottom: 12px;
+                left: 50%;
+                transform: translateX(-50%);
+                background: rgba(0,0,0,0.6);
+                color: #fff;
+                padding: 6px 14px;
+                border-radius: 20px;
+                font-size: 0.72rem;
+                pointer-events: none;
+                transition: opacity 0.6s;
+                letter-spacing: 0.2px;
+            }
+
+        .sidebar {
+            width: 310px;
+            flex-shrink: 0;
+            background: var(--panel-bg);
+            border-left: 1px solid var(--border);
+            overflow-y: auto;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            box-shadow: var(--shadow-lg);
+            z-index: 5;
+        }
+
+            .sidebar .section {
+                background: #f9fafb;
+                border-radius: var(--radius);
+                padding: 14px;
+                border: 1px solid var(--border);
+            }
+
+            .sidebar .section-title {
+                font-size: 0.8rem;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: 0.8px;
+                color: var(--text-secondary);
+                margin-bottom: 10px;
+            }
+
+            .sidebar label {
+                display: block;
+                font-size: 0.78rem;
+                font-weight: 600;
+                color: var(--text);
+                margin-bottom: 4px;
+                letter-spacing: 0.1px;
+            }
+
+            .sidebar input[type="range"] {
+                width: 100%;
+                accent-color: var(--accent);
+                margin-bottom: 6px;
+            }
+
+            .sidebar .range-val {
+                font-size: 0.7rem;
+                color: var(--text-secondary);
+                float: right;
+            }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            padding: 8px 14px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: #fff;
+            cursor: pointer;
+            font-size: 0.8rem;
+            font-weight: 600;
+            transition: var(--transition);
+            color: var(--text);
+            white-space: nowrap;
+            letter-spacing: 0.1px;
+        }
+
+            .btn:hover {
+                background: #f1f5f9;
+                border-color: #cbd5e1;
+            }
+
+            .btn.primary {
+                background: var(--accent);
+                color: #fff;
+                border-color: var(--accent);
+            }
+
+                .btn.primary:hover {
+                    background: var(--accent-hover);
+                    border-color: var(--accent-hover);
+                }
+
+            .btn.danger {
+                background: #fff;
+                color: var(--danger);
+                border-color: #fecaca;
+            }
+
+                .btn.danger:hover {
+                    background: #fef2f2;
+                    border-color: var(--danger);
+                }
+
+            .btn.small {
+                padding: 5px 10px;
+                font-size: 0.7rem;
+                border-radius: 4px;
+            }
+
+        .btn-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 100px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 10px;
+            font-size: 0.75rem;
+            font-family: 'SF Mono','Fira Code','Consolas',monospace;
+            resize: vertical;
+            background: #fdfdfe;
+            color: var(--text);
+            transition: var(--transition);
+        }
+
+            textarea:focus {
+                outline: none;
+                border-color: var(--accent);
+                box-shadow: 0 0 0 3px rgba(79,110,247,0.06);
+            }
+
+        .toggle-group {
+            display: flex;
+            background: #eef1f5;
+            border-radius: 20px;
+            padding: 3px;
+            gap: 2px;
+        }
+
+        .toggle-btn {
+            flex: 1;
+            padding: 7px 12px;
+            border-radius: 18px;
+            border: none;
+            cursor: pointer;
+            font-size: 0.75rem;
+            font-weight: 600;
+            background: transparent;
+            color: var(--text-secondary);
+            transition: var(--transition);
+            text-align: center;
+            letter-spacing: 0.1px;
+        }
+
+            .toggle-btn.active {
+                background: #fff;
+                color: var(--accent);
+                box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            background: #eef2ff;
+            color: var(--accent);
+            letter-spacing: 0.2px;
+        }
+
+        .color-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+            .color-dot.node-dot {
+                background: var(--node-default);
+            }
+
+            .color-dot.edge-dot {
+                background: var(--edge-color);
+            }
+
+        .node circle {
+            fill: #fff;
+            stroke: #000;
+            stroke-width: 3px;
+            cursor: pointer;
+            transition: fill 0.2s;
+        }
+
+        .node.selected circle {
+            fill: var(--node-selected);
+            stroke: #ffd275;
+            stroke-width: 4px;
+        }
+
+        .node text {
+            font-family: 'Inter','Segoe UI',system-ui,sans-serif;
+            font-size: 11px;
+            font-weight: 600;
+            pointer-events: none;
+            fill: #334155;
+            text-anchor: middle;
+            dominant-baseline: central;
+            paint-order: stroke;
+            stroke: #fff;
+            stroke-width: 3px;
+            stroke-linejoin: round;
+        }
+
+        .edge {
+            stroke: var(--edge-color);
+            stroke-width: 2.5px;
+            fill: none;
+            cursor: pointer;
+            transition: stroke 0.2s,stroke-width 0.2s;
+        }
+
+            .edge.selected {
+                stroke: var(--edge-selected);
+                stroke-width: 3.5px;
+            }
+
+        .edge-hitarea {
+            stroke: transparent;
+            stroke-width: 14px;
+            fill: none;
+            cursor: pointer;
+        }
+
+        .edge.directed {
+            marker-end: url(#arrowhead);
+        }
+
+        .arrowhead {
+            fill: var(--edge-color);
+        }
+
+        .edge.selected.directed {
+            marker-end: url(#arrowhead-selected);
+        }
+
+        .arrowhead-selected {
+            fill: var(--edge-selected);
+        }
+
+        /* 边权重文本样式 */
+        .edge-weight {
+            font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+            font-size: 10px;
+            font-weight: 600;
+            fill: #475569;
+            text-anchor: middle;
+            dominant-baseline: central;
+            pointer-events: none;
+            paint-order: stroke;
+            stroke: #fff;
+            stroke-width: 2px;
+            stroke-linejoin: round;
+            user-select: none;
+        }
+
+        .sidebar::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .sidebar::-webkit-scrollbar-thumb {
+            background: #d1d5db;
+            border-radius: 10px;
+        }
+
+        .sidebar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: #1e293b;
+            color: #fff;
+            padding: 10px 20px;
+            border-radius: 24px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            z-index: 100;
+            pointer-events: none;
+            transition: transform 0.35s cubic-bezier(0.4,0,0.2,1);
+            letter-spacing: 0.2px;
+        }
+
+            .toast.show {
+                transform: translateX(-50%) translateY(0);
+            }
+
+        @media (max-width:768px) {
+            .sidebar {
+                width: 260px;
+                font-size: 0.7rem;
+                padding: 10px;
+                gap: 8px;
+            }
+
+                .sidebar .section {
+                    padding: 10px;
+                }
+
+            .btn {
+                padding: 6px 10px;
+                font-size: 0.7rem;
+            }
+
+            .header h1 {
+                font-size: 1rem;
+            }
+        }
+
+        @media (max-width:500px) {
+            .main-container {
+                flex-direction: column-reverse;
+            }
+
+            .sidebar {
+                width: 100%;
+                max-height: 35vh;
+                flex-shrink: 1;
+                flex-direction: row;
+                flex-wrap: wrap;
+                overflow-y: auto;
+                gap: 6px;
+                padding: 8px;
+            }
+
+                .sidebar .section {
+                    flex: 1 1 auto;
+                    min-width: 120px;
+                    padding: 8px;
+                }
+
+            .graph-area {
+                flex: 2;
+                min-height: 300px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="logo-area"><div class="logo-icon">⬡</div><h1 id="app-title">Graph Editor</h1></div>
+        <div class="header-actions">
+            <span class="status-badge">
+                <span class="node-count"><span class="color-dot node-dot"></span> <span id="node-count-num">0</span> <span id="label-nodes">Nodes</span></span>
+                &nbsp;
+                <span class="edge-count"><span class="color-dot edge-dot"></span> <span id="edge-count-num">0</span> <span id="label-edges">Edges</span></span>
+            </span>
+            <button class="lang-btn" id="lang-toggle" title="Switch Language / 切换语言">
+                🌍<span class="tooltip" id="lang-tooltip">中文</span>
+            </button>
+        </div>
+    </div>
+    <div class="main-container">
+        <div class="graph-area" id="graph-area">
+            <svg id="graph-svg"></svg>
+            <div class="zoom-hint" id="zoom-hint">🖱️ Scroll to zoom &nbsp;|&nbsp; Drag nodes &nbsp;|&nbsp; Double-click to add node</div>
+        </div>
+        <div class="sidebar" id="sidebar">
+            <div class="section">
+                <div class="section-title" id="sec-graph-type">Graph Type</div>
+                <div class="toggle-group" id="graph-type-toggle">
+                    <button class="toggle-btn active" data-type="undirected" id="btn-undirected">🔗 Undirected</button>
+                    <button class="toggle-btn" data-type="directed" id="btn-directed">➡️ Directed</button>
+                </div>
+            </div>
+            <div class="section">
+                <div class="section-title" id="sec-weights">Edge Weights</div>
+                <div class="toggle-group" id="weights-toggle">
+                    <button class="toggle-btn active" id="btn-weights-off">⛔ Hidden</button>
+                    <button class="toggle-btn" id="btn-weights-on">💡 Visible</button>
+                </div>
+            </div>
+            <div class="section">
+                <div class="section-title" id="sec-manual">Manual Edit</div>
+                <div class="btn-row">
+                    <button class="btn primary small" id="btn-add-node">＋ <span id="label-add-node">Add Node</span></button>
+                    <button class="btn small" id="btn-connect-mode">🔗 <span id="label-connect">Connect Mode</span></button>
+                    <button class="btn danger small" id="btn-delete-selected">🗑 <span id="label-delete">Delete Selected</span></button>
+                </div>
+                <p style="font-size:0.65rem;color:var(--text-secondary);margin-top:6px;" id="hint-connect">💡 <strong>Connect Mode:</strong> Click first node, then second node to create an edge.</p>
+            </div>
+            <div class="section">
+                <div class="section-title" id="sec-import">Import Graph Data</div>
+                <textarea id="import-textarea" placeholder='{"nodes":[{"id":"A"},{"id":"B"}],"edges":[{"source":"A","target":"B"}]}'></textarea>
+                <div class="btn-row" style="margin-top:6px;">
+                    <button class="btn primary small" id="btn-import">📥 <span id="label-import">Import</span></button>
+                    <button class="btn small" id="btn-load-example1">📋 <span id="label-example1">Example 1</span></button>
+                    <button class="btn small" id="btn-load-example2">📋 <span id="label-example2">Example 2</span></button>
+                </div>
+            </div>
+            <div class="section">
+                <div class="section-title" id="sec-export">Export</div>
+                <div class="btn-row">
+                    <button class="btn primary small" id="btn-export-png">🖼 <span id="label-export-png">Download PNG</span></button>
+                    <button class="btn small" id="btn-export-svg">📐 <span id="label-export-svg">Download SVG</span></button>
+                    <button class="btn small" id="btn-export-json">📝 <span id="label-export-json">Export JSON</span></button>
+                </div>
+            </div>
+            <div class="section">
+                <div class="section-title" id="sec-force">Force Parameters</div>
+                <label id="label-charge">Repulsion (Charge): <span class="range-val" id="val-charge">-300</span></label>
+                <input type="range" id="slider-charge" min="-1200" max="0" value="-300" step="10">
+                <label id="label-link-strength">Link Strength: <span class="range-val" id="val-link">0.4</span></label>
+                <input type="range" id="slider-link" min="0.05" max="2" value="0.4" step="0.05">
+                <label id="label-link-distance">Link Distance: <span class="range-val" id="val-distance">100</span></label>
+                <input type="range" id="slider-distance" min="30" max="300" value="100" step="5">
+                <label id="label-center-force">Center Gravity: <span class="range-val" id="val-center">0.15</span></label>
+                <input type="range" id="slider-center" min="0" max="0.8" value="0.15" step="0.01">
+                <button class="btn small" id="btn-restart-sim" style="margin-top:6px;width:100%;">🔄 <span id="label-restart">Restart Simulation</span></button>
+            </div>
+            <div class="section">
+                <button class="btn danger" id="btn-clear-all" style="width:100%;">🗑 <span id="label-clear-all">Clear All</span></button>
+            </div>
+        </div>
+    </div>
+    <div class="toast" id="toast"></div>
+    <script>
+        (function () {
+            const i18n = {
+                en: {
+                    title: 'Graph Builder', nodes: 'Nodes', edges: 'Edges',
+                    secGraphType: 'Graph Type', undirected: 'Undirected', directed: 'Directed',
+                    secWeights: 'Edge Weights', weightsOff: 'Hidden', weightsOn: 'Visible',
+                    secManual: 'Manual Edit', addNode: 'Add Node', connect: 'Connect Mode',
+                    deleteSelected: 'Delete Selected',
+                    hintConnect: '💡 <strong>Connect Mode:</strong> Click first node, then second node to create an edge.',
+                    secImport: 'Import Graph Data', importBtn: 'Import', example1: 'Example 1', example2: 'Example 2',
+                    secExport: 'Export', downloadPng: 'Download PNG', downloadSvg: 'Download SVG', exportJson: 'Export JSON',
+                    secForce: 'Force Parameters', charge: 'Repulsion (Charge):', linkStrength: 'Link Strength:',
+                    linkDistance: 'Link Distance:', centerForce: 'Center Gravity:', restart: 'Restart Simulation',
+                    clearAll: 'Clear All', zoomHint: '🖱️ Scroll to zoom  |  Drag nodes  |  Double-click to add node',
+                    toastImported: 'Graph data imported successfully!', toastExported: 'Exported successfully!',
+                    toastCleared: 'Graph cleared.', toastNodeAdded: 'Node added.',
+                    toastEdgeCreated: 'Edge created.', toastDeleted: 'Selected item deleted.',
+                    toastSelectTwo: 'Please select two nodes to connect.',
+                    toastConnectMode: 'Connect mode activated. Click two nodes sequentially.',
+                    toastConnectModeOff: 'Connect mode deactivated.', toastNoSelection: 'No item selected.',
+                    toastPngDownloaded: 'PNG image downloaded.', toastSvgDownloaded: 'SVG file downloaded.',
+                    toastJsonExported: 'Graph JSON exported.', langTooltip: '中文',
+                    toastWeightUpdated: 'Edge weight updated.',
+                },
+                zh: {
+                    title: '在线建图工具', nodes: '节点', edges: '边',
+                    secGraphType: '图类型', undirected: '无向图', directed: '有向图',
+                    secWeights: '边权显示', weightsOff: '隐藏', weightsOn: '显示',
+                    secManual: '手动编辑', addNode: '添加节点', connect: '连接模式',
+                    deleteSelected: '删除选中',
+                    hintConnect: '💡 <strong>连接模式：</strong>依次点击两个节点来创建边。',
+                    secImport: '导入图数据', importBtn: '导入', example1: '示例1', example2: '示例2',
+                    secExport: '导出', downloadPng: '下载PNG图片', downloadSvg: '下载SVG文件', exportJson: '导出JSON',
+                    secForce: '力学参数', charge: '排斥力（电荷）：', linkStrength: '边强度：',
+                    linkDistance: '边距离：', centerForce: '中心引力：', restart: '重新模拟',
+                    clearAll: '清空全部', zoomHint: '🖱️ 滚轮缩放  |  拖拽节点  |  双击空白添加节点',
+                    toastImported: '图数据导入成功！', toastExported: '导出成功！',
+                    toastCleared: '图已清空。', toastNodeAdded: '节点已添加。',
+                    toastEdgeCreated: '边已创建。', toastDeleted: '已删除选中项。',
+                    toastSelectTwo: '请选择两个节点来连接。',
+                    toastConnectMode: '连接模式已激活。请依次点击两个节点。',
+                    toastConnectModeOff: '连接模式已关闭。', toastNoSelection: '未选中任何项。',
+                    toastPngDownloaded: 'PNG图片已下载。', toastSvgDownloaded: 'SVG文件已下载。',
+                    toastJsonExported: '图JSON已导出。', langTooltip: 'English',
+                    toastWeightUpdated: '边权已更新。',
+                }
+            };
+            let currentLang = 'en';
+            function t(key) { return i18n[currentLang][key] || key; }
+            function updateAllTexts() {
+                document.getElementById('app-title').textContent = t('title');
+                document.getElementById('label-nodes').textContent = t('nodes');
+                document.getElementById('label-edges').textContent = t('edges');
+                document.getElementById('sec-graph-type').textContent = t('secGraphType');
+                document.getElementById('btn-undirected').textContent = '🔗 ' + t('undirected');
+                document.getElementById('btn-directed').textContent = '➡️ ' + t('directed');
+                document.getElementById('sec-weights').textContent = t('secWeights');
+                document.getElementById('btn-weights-off').textContent = '⛔ ' + t('weightsOff');
+                document.getElementById('btn-weights-on').textContent = '💡 ' + t('weightsOn');
+                document.getElementById('sec-manual').textContent = t('secManual');
+                document.getElementById('label-add-node').textContent = t('addNode');
+                document.getElementById('label-connect').textContent = t('connect');
+                document.getElementById('label-delete').textContent = t('deleteSelected');
+                document.getElementById('hint-connect').innerHTML = t('hintConnect');
+                document.getElementById('sec-import').textContent = t('secImport');
+                document.getElementById('label-import').textContent = t('importBtn');
+                document.getElementById('label-example1').textContent = t('example1');
+                document.getElementById('label-example2').textContent = t('example2');
+                document.getElementById('sec-export').textContent = t('secExport');
+                document.getElementById('label-export-png').textContent = t('downloadPng');
+                document.getElementById('label-export-svg').textContent = t('downloadSvg');
+                document.getElementById('label-export-json').textContent = t('exportJson');
+                document.getElementById('sec-force').textContent = t('secForce');
+                document.getElementById('label-charge').innerHTML = t('charge') + ' <span class="range-val" id="val-charge">' + document.getElementById('slider-charge').value + '</span>';
+                document.getElementById('label-link-strength').innerHTML = t('linkStrength') + ' <span class="range-val" id="val-link">' + document.getElementById('slider-link').value + '</span>';
+                document.getElementById('label-link-distance').innerHTML = t('linkDistance') + ' <span class="range-val" id="val-distance">' + document.getElementById('slider-distance').value + '</span>';
+                document.getElementById('label-center-force').innerHTML = t('centerForce') + ' <span class="range-val" id="val-center">' + document.getElementById('slider-center').value + '</span>';
+                document.getElementById('label-restart').textContent = t('restart');
+                document.getElementById('label-clear-all').textContent = t('clearAll');
+                document.getElementById('zoom-hint').textContent = t('zoomHint');
+                document.getElementById('lang-tooltip').textContent = t('langTooltip');
+            }
+
+            let graphData = { nodes: [], edges: [] };
+            let nodeIdCounter = 0;
+            let selectedNodeId = null, selectedEdgeId = null;
+            let connectMode = false, connectFirstNodeId = null;
+            let isDirected = false;
+            let showWeights = false;
+            let simulation = null, zoomBehavior = null;
+            let svg = null, gMain = null, gEdges = null, gNodes = null;
+
+            const graphArea = document.getElementById('graph-area');
+            const svgEl = document.getElementById('graph-svg');
+            const toast = document.getElementById('toast');
+            const importTextarea = document.getElementById('import-textarea');
+            const nodeCountNum = document.getElementById('node-count-num');
+            const edgeCountNum = document.getElementById('edge-count-num');
+
+            let toastTimeout;
+            function showToast(msg) {
+                clearTimeout(toastTimeout);
+                toast.textContent = msg; toast.classList.add('show');
+                toastTimeout = setTimeout(() => { toast.classList.remove('show'); }, 2200);
+            }
+
+            function initSvg() {
+                svg = d3.select('#graph-svg');
+                svg.selectAll('*').remove();
+                const defs = svg.append('defs');
+                defs.append('marker').attr('id', 'arrowhead').attr('viewBox', '0 -5 10 10').attr('refX', 20.5).attr('refY', 0).attr('markerWidth', 6).attr('markerHeight', 6).attr('orient', 'auto').append('path').attr('d', 'M0,-5L10,0L0,5').attr('class', 'arrowhead');
+                defs.append('marker').attr('id', 'arrowhead-selected').attr('viewBox', '0 -5 10 10').attr('refX', 20.5).attr('refY', 0).attr('markerWidth', 6).attr('markerHeight', 6).attr('orient', 'auto').append('path').attr('d', 'M0,-5L10,0L0,5').attr('class', 'arrowhead-selected');
+                gMain = svg.append('g').attr('class', 'main-group');
+                gEdges = gMain.append('g').attr('class', 'edges-group');
+                gNodes = gMain.append('g').attr('class', 'nodes-group');
+                zoomBehavior = d3.zoom().scaleExtent([0.1, 6]).on('zoom', (event) => { gMain.attr('transform', event.transform); });
+                svg.call(zoomBehavior);
+                svg.on('dblclick.background', (event) => {
+                    if (event.target === svgEl || event.target === gMain.node() || event.target === gEdges.node() || event.target === gNodes.node()) {
+                        const pt = d3.pointer(event, gMain.node());
+                        addNodeAt(pt[0], pt[1]);
+                    }
+                });
+                svg.on('click.background', (event) => {
+                    if (event.target === svgEl || event.target === gMain.node() || event.target === gEdges.node() || event.target === gNodes.node()) {
+                        deselectAll();
+                        if (connectMode && connectFirstNodeId !== null) {
+                            connectFirstNodeId = null; updateAllEdgeStyles(); showToast(t('connectModeOff'));
+                        }
+                    }
+                });
+            }
+
+            function getForceParams() {
+                return {
+                    charge: +document.getElementById('slider-charge').value,
+                    linkStrength: +document.getElementById('slider-link').value,
+                    linkDistance: +document.getElementById('slider-distance').value,
+                    centerForce: +document.getElementById('slider-center').value,
+                };
+            }
+
+            function createSimulation() {
+                const rect = svgEl.getBoundingClientRect();
+                const cx = rect.width / 2, cy = rect.height / 2;
+                const params = getForceParams();
+                if (simulation) simulation.stop();
+                simulation = d3.forceSimulation(graphData.nodes)
+                    .force('link', d3.forceLink(graphData.edges).id(d => d.id).distance(params.linkDistance).strength(params.linkStrength))
+                    .force('charge', d3.forceManyBody().strength(params.charge))
+                    .force('center', d3.forceCenter(cx, cy).strength(params.centerForce))
+                    .force('collision', d3.forceCollide(28))
+                    .alphaDecay(0.02)
+                    .on('tick', ticked);
+                graphData.nodes.forEach(n => {
+                    if (n.x === undefined || n.y === undefined) {
+                        n.x = cx + (Math.random() - 0.5) * 200;
+                        n.y = cy + (Math.random() - 0.5) * 200;
+                    }
+                });
+                simulation.alpha(0.5).restart();
+            }
+
+            function ticked() {
+                gEdges.selectAll('line.edge')
+                    .attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+                    .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+                gEdges.selectAll('line.edge-hitarea')
+                    .attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+                    .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+                gEdges.selectAll('text.edge-weight')
+                    .attr('x', d => (d.source.x + d.target.x) / 2)
+                    .attr('y', d => (d.source.y + d.target.y) / 2);
+                gNodes.selectAll('g.node').attr('transform', d => `translate(${d.x},${d.y})`);
+            }
+
+            function restartSimulation() {
+                if (graphData.nodes.length > 0 && simulation) {
+                    const params = getForceParams();
+                    const rect = svgEl.getBoundingClientRect();
+                    simulation.force('link', d3.forceLink(graphData.edges).id(d => d.id).distance(params.linkDistance).strength(params.linkStrength))
+                        .force('charge', d3.forceManyBody().strength(params.charge))
+                        .force('center', d3.forceCenter(rect.width / 2, rect.height / 2).strength(params.centerForce));
+                    simulation.alpha(0.6).restart();
+                }
+            }
+
+            function renderAll() { renderEdges(); renderNodes(); updateCounts(); }
+
+            function renderEdges() {
+                const edgesSel = gEdges.selectAll('g.edge-group').data(graphData.edges, d => d.id);
+
+                const edgesEnter = edgesSel.enter().append('g').attr('class', 'edge-group').attr('data-edge-id', d => d.id);
+                edgesEnter.append('line').attr('class', 'edge-hitarea').attr('data-edge-id', d => d.id);
+                edgesEnter.append('line').attr('class', d => 'edge ' + (isDirected ? 'directed' : '')).attr('data-edge-id', d => d.id);
+                edgesEnter.each(function (d) {
+                    if (showWeights) {
+                        d3.select(this).append('text')
+                            .attr('class', 'edge-weight')
+                            .attr('dy', '-6')
+                            .text(d.weight || 1);
+                    }
+                });
+
+                edgesSel.select('line.edge')
+                    .attr('class', d => {
+                        let cls = 'edge';
+                        if (isDirected) cls += ' directed';
+                        if (d.id === selectedEdgeId) cls += ' selected';
+                        return cls;
+                    })
+                    .attr('marker-end', d => {
+                        if (!isDirected) return null;
+                        return d.id === selectedEdgeId ? 'url(#arrowhead-selected)' : 'url(#arrowhead)';
+                    });
+
+                edgesSel.each(function (d) {
+                    const group = d3.select(this);
+                    const textSelection = group.selectAll('text.edge-weight').data(showWeights ? [d] : []);
+                    textSelection.exit().remove();
+                    textSelection.enter().append('text')
+                        .attr('class', 'edge-weight')
+                        .attr('dy', '-6')
+                        .text(d.weight || 1);
+                    textSelection.text(d.weight || 1);
+                });
+
+                edgesSel.exit().remove();
+
+                gEdges.selectAll('line.edge-hitarea').on('click', function (event, d) { event.stopPropagation(); selectEdge(d.id); });
+                gEdges.selectAll('line.edge-hitarea').on('dblclick', function (event, d) {
+                    event.stopPropagation();
+                    if (showWeights) {
+                        const currentWeight = d.weight || 1;
+                        const promptText = currentLang === 'zh' ? `编辑边权 (当前: ${currentWeight})：` : `Edit edge weight (current: ${currentWeight}):`;
+                        const newWeightStr = prompt(promptText, currentWeight);
+                        if (newWeightStr !== null && !isNaN(parseFloat(newWeightStr))) {
+                            d.weight = parseFloat(newWeightStr);
+                            renderEdges();
+                            showToast(t('toastWeightUpdated'));
+                        }
+                    } else {
+                        deleteEdge(d.id);
+                    }
+                });
+            }
+
+            function renderNodes() {
+                const nodesSel = gNodes.selectAll('g.node').data(graphData.nodes, d => d.id);
+                const nodesEnter = nodesSel.enter().append('g').attr('class', 'node').attr('data-node-id', d => d.id)
+                    .attr('transform', d => `translate(${d.x || svgEl.getBoundingClientRect().width / 2},${d.y || svgEl.getBoundingClientRect().height / 2})`)
+                    .call(d3.drag().on('start', dragStarted).on('drag', dragged).on('end', dragEnded));
+                nodesEnter.append('circle').attr('r', 16).attr('data-node-id', d => d.id);
+                nodesEnter.append('text').attr('dy', '0').text(d => d.label || d.id);
+                nodesSel.select('circle').attr('r', 16).attr('class', d => d.id === selectedNodeId ? 'selected-circle' : '');
+                nodesSel.select('text').text(d => d.label || d.id);
+                nodesSel.attr('class', d => 'node' + (d.id === selectedNodeId ? ' selected' : ''));
+                nodesSel.exit().remove();
+                gNodes.selectAll('g.node').on('click', function (event, d) { event.stopPropagation(); handleNodeClick(d); });
+                gNodes.selectAll('g.node').on('dblclick', function (event, d) {
+                    event.stopPropagation();
+                    const newLabel = prompt(currentLang === 'zh' ? '编辑节点标签：' : 'Edit node label:', d.label || d.id);
+                    if (newLabel !== null && newLabel.trim() !== '') {
+                        d.label = newLabel.trim(); renderNodes();
+                    }
+                });
+                gNodes.selectAll('g.node').call(d3.drag().on('start', dragStarted).on('drag', dragged).on('end', dragEnded));
+            }
+
+            function updateAllEdgeStyles() {
+                gEdges.selectAll('line.edge').attr('class', d => {
+                    let cls = 'edge'; if (isDirected) cls += ' directed'; if (d.id === selectedEdgeId) cls += ' selected'; return cls;
+                }).attr('marker-end', d => {
+                    if (!isDirected) return null;
+                    return d.id === selectedEdgeId ? 'url(#arrowhead-selected)' : 'url(#arrowhead)';
+                });
+            }
+
+            function updateCounts() { nodeCountNum.textContent = graphData.nodes.length; edgeCountNum.textContent = graphData.edges.length; }
+
+            function dragStarted(event, d) { if (!event.active && simulation) simulation.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; if (!connectMode) selectNode(d.id); }
+            function dragged(event, d) { d.fx = event.x; d.fy = event.y; }
+            function dragEnded(event, d) { if (!event.active && simulation) simulation.alphaTarget(0); d.fx = null; d.fy = null; }
+
+            function selectNode(nodeId) {
+                if (connectMode) {
+                    if (connectFirstNodeId === null) {
+                        connectFirstNodeId = nodeId; selectedNodeId = nodeId; selectedEdgeId = null;
+                        renderNodes(); renderEdges();
+                        showToast(currentLang === 'zh' ? '已选择第一个节点，请点击第二个节点。' : 'First node selected. Now click the second node.');
+                    } else if (connectFirstNodeId === nodeId) {
+                        connectFirstNodeId = null; selectedNodeId = null; renderNodes(); renderEdges(); showToast(t('connectModeOff'));
+                    } else {
+                        createEdge(connectFirstNodeId, nodeId);
+                        connectFirstNodeId = null; selectedNodeId = nodeId; selectedEdgeId = null;
+                        renderNodes(); renderEdges(); showToast(t('toastEdgeCreated'));
+                    }
+                    updateAllEdgeStyles();
+                    return;
+                }
+                selectedNodeId = nodeId; selectedEdgeId = null; connectFirstNodeId = null; renderNodes(); renderEdges();
+            }
+            function selectEdge(edgeId) { if (connectMode) return; selectedEdgeId = edgeId; selectedNodeId = null; connectFirstNodeId = null; renderNodes(); renderEdges(); }
+            function deselectAll() { selectedNodeId = null; selectedEdgeId = null; if (!connectMode) connectFirstNodeId = null; renderNodes(); renderEdges(); }
+            function handleNodeClick(d) { selectNode(d.id); }
+
+            function addNodeAt(x, y) {
+                nodeIdCounter++; const id = 'n' + nodeIdCounter;
+                const label = (currentLang === 'zh' ? '节点' : 'Node') + ' ' + nodeIdCounter;
+                graphData.nodes.push({ id, label, x, y });
+                renderAll();
+                if (simulation) {
+                    simulation.nodes(graphData.nodes);
+                    simulation.force('link', d3.forceLink(graphData.edges).id(d => d.id).distance(getForceParams().linkDistance).strength(getForceParams().linkStrength));
+                    simulation.alpha(0.4).restart();
+                } else createSimulation();
+                selectedNodeId = id; renderNodes(); updateCounts(); showToast(t('toastNodeAdded'));
+            }
+
+            function createEdge(sourceId, targetId) {
+                const exists = graphData.edges.some(e =>
+                    (e.source === sourceId || (typeof e.source === 'object' && e.source.id === sourceId)) &&
+                    (e.target === targetId || (typeof e.target === 'object' && e.target.id === targetId)));
+                if (exists) { showToast(currentLang === 'zh' ? '该边已存在。' : 'This edge already exists.'); return; }
+                const edgeId = 'e' + Date.now();
+                graphData.edges.push({ id: edgeId, source: sourceId, target: targetId, weight: 1 });
+                renderAll();
+                if (simulation) {
+                    simulation.force('link', d3.forceLink(graphData.edges).id(d => d.id).distance(getForceParams().linkDistance).strength(getForceParams().linkStrength));
+                    simulation.alpha(0.3).restart();
+                }
+                updateCounts();
+            }
+
+            function deleteSelected() {
+                if (selectedNodeId !== null) {
+                    const nid = selectedNodeId;
+                    graphData.nodes = graphData.nodes.filter(n => n.id !== nid);
+                    graphData.edges = graphData.edges.filter(e => {
+                        const s = typeof e.source === 'object' ? e.source.id : e.source;
+                        const t = typeof e.target === 'object' ? e.target.id : e.target;
+                        return s !== nid && t !== nid;
+                    });
+                    selectedNodeId = null; selectedEdgeId = null;
+                    renderAll(); updateCounts(); showToast(t('toastDeleted'));
+                } else if (selectedEdgeId !== null) {
+                    deleteEdge(selectedEdgeId);
+                } else { showToast(t('toastNoSelection')); }
+            }
+
+            function deleteEdge(edgeId) {
+                graphData.edges = graphData.edges.filter(e => e.id !== edgeId);
+                if (selectedEdgeId === edgeId) selectedEdgeId = null;
+                renderAll();
+                if (simulation) {
+                    simulation.force('link', d3.forceLink(graphData.edges).id(d => d.id).distance(getForceParams().linkDistance).strength(getForceParams().linkStrength));
+                    simulation.alpha(0.2).restart();
+                }
+                updateCounts(); showToast(t('toastDeleted'));
+            }
+
+            function clearAll() {
+                graphData = { nodes: [], edges: [] }; nodeIdCounter = 0;
+                selectedNodeId = null; selectedEdgeId = null; connectFirstNodeId = null; connectMode = false;
+                document.getElementById('btn-connect-mode').classList.remove('active');
+                renderAll();
+                if (simulation) { simulation.stop(); simulation = null; }
+                gNodes.selectAll('g.node').remove(); gEdges.selectAll('g.edge-group').remove();
+                updateCounts(); showToast(t('toastCleared'));
+                zoomToFit();
+            }
+
+            function zoomToFit() {
+                const rect = svgEl.getBoundingClientRect();
+                if (rect.width === 0 || rect.height === 0) return;
+                const nodes = graphData.nodes;
+                if (nodes.length === 0) {
+                    svg.transition().duration(500).call(zoomBehavior.transform, d3.zoomIdentity.translate(rect.width / 2, rect.height / 2));
+                    return;
+                }
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                nodes.forEach(n => {
+                    if (n.x !== undefined) { minX = Math.min(minX, n.x); maxX = Math.max(maxX, n.x); }
+                    if (n.y !== undefined) { minY = Math.min(minY, n.y); maxY = Math.max(maxY, n.y); }
+                });
+                if (!isFinite(minX)) { minX = maxX = rect.width / 2; minY = maxY = rect.height / 2; }
+                const width = maxX - minX || 200, height = maxY - minY || 200;
+                const padding = 60;
+                const scale = Math.min((rect.width - padding * 2) / width, (rect.height - padding * 2) / height, 2.5);
+                const centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2;
+                const transform = d3.zoomIdentity.translate(rect.width / 2, rect.height / 2).scale(scale).translate(-centerX, -centerY);
+                svg.transition().duration(600).call(zoomBehavior.transform, transform);
+            }
+
+            function inlineStylesToClone(cloneSvg) {
+                const original = document.getElementById('graph-svg');
+                const origElements = Array.from(original.querySelectorAll('*'));
+                const cloneElements = Array.from(cloneSvg.querySelectorAll('*'));
+                const props = ['fill', 'stroke', 'stroke-width', 'font-family', 'font-size', 'font-weight', 'text-anchor', 'dominant-baseline', 'paint-order', 'stroke-linejoin'];
+                for (let i = 0; i < origElements.length && i < cloneElements.length; i++) {
+                    const origEl = origElements[i];
+                    const cloneEl = cloneElements[i];
+                    const computed = window.getComputedStyle(origEl);
+                    let styleStr = '';
+                    props.forEach(prop => {
+                        const val = computed.getPropertyValue(prop);
+                        if (val && val !== 'initial' && val !== 'auto' && val !== 'normal') {
+                            styleStr += `${prop}:${val};`;
+                        }
+                    });
+                    if (origEl.getAttribute('style')) {
+                        styleStr = origEl.getAttribute('style') + ';' + styleStr;
+                    }
+                    if (styleStr) cloneEl.setAttribute('style', styleStr);
+                }
+                const origMarkers = original.querySelectorAll('marker path');
+                const cloneMarkers = cloneSvg.querySelectorAll('marker path');
+                for (let i = 0; i < origMarkers.length && i < cloneMarkers.length; i++) {
+                    const computed = window.getComputedStyle(origMarkers[i]);
+                    const fill = computed.fill;
+                    if (fill) cloneMarkers[i].setAttribute('fill', fill);
+                }
+            }
+
+            function exportSVG() {
+                const clone = svgEl.cloneNode(true);
+                const rect = svgEl.getBoundingClientRect();
+                clone.setAttribute('width', rect.width);
+                clone.setAttribute('height', rect.height);
+                clone.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+                inlineStylesToClone(clone);
+                const serializer = new XMLSerializer();
+                const svgString = serializer.serializeToString(clone);
+                const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url; a.download = 'graph.svg'; a.click();
+                URL.revokeObjectURL(url);
+                showToast(t('toastSvgDownloaded'));
+            }
+
+            function exportPNG() {
+                const clone = svgEl.cloneNode(true);
+                const rect = svgEl.getBoundingClientRect();
+                clone.setAttribute('width', rect.width);
+                clone.setAttribute('height', rect.height);
+                clone.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+                inlineStylesToClone(clone);
+                const serializer = new XMLSerializer();
+                const svgString = serializer.serializeToString(clone);
+                const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+                const url = URL.createObjectURL(svgBlob);
+                const img = new Image();
+                img.onload = function () {
+                    const canvas = document.createElement('canvas');
+                    const scale = 2;
+                    canvas.width = rect.width * scale;
+                    canvas.height = rect.height * scale;
+                    const ctx = canvas.getContext('2d');
+                    ctx.scale(scale, scale);
+                    ctx.fillStyle = '#fdfdfe';
+                    ctx.fillRect(0, 0, rect.width, rect.height);
+                    ctx.drawImage(img, 0, 0, rect.width, rect.height);
+                    canvas.toBlob(function (blob) {
+                        const pngUrl = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = pngUrl; a.download = 'graph.png'; a.click();
+                        URL.revokeObjectURL(pngUrl); URL.revokeObjectURL(url);
+                        showToast(t('toastPngDownloaded'));
+                    }, 'image/png');
+                };
+                img.onerror = function () { URL.revokeObjectURL(url); showToast('PNG export failed. Try SVG export instead.'); };
+                img.src = url;
+            }
+
+            function exportJSON() {
+                const data = {
+                    nodes: graphData.nodes.map(n => ({ id: n.id, label: n.label || n.id, x: Math.round(n.x || 0), y: Math.round(n.y || 0) })),
+                    edges: graphData.edges.map(e => ({
+                        id: e.id,
+                        source: typeof e.source === 'object' ? e.source.id : e.source,
+                        target: typeof e.target === 'object' ? e.target.id : e.target,
+                        weight: e.weight || 1
+                    }))
+                };
+                const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url; a.download = 'graph-data.json'; a.click();
+                URL.revokeObjectURL(url);
+                showToast(t('toastJsonExported'));
+            }
+
+            function importGraphData(jsonStr) {
+                try {
+                    const data = JSON.parse(jsonStr);
+                    if (!data.nodes || !Array.isArray(data.nodes)) throw new Error('Missing nodes');
+                    if (!data.edges || !Array.isArray(data.edges)) throw new Error('Missing edges');
+
+                    data.nodes.forEach((n, i) => {
+                        if (!n.id) n.id = 'n' + (i + 1);
+                        if (!n.label) n.label = n.id;
+                    });
+                    data.edges.forEach((e, i) => {
+                        if (!e.id) e.id = 'e_imp_' + i;
+                        if (e.weight === undefined) e.weight = 1;
+                    });
+
+                    let maxNum = 0;
+                    data.nodes.forEach(n => {
+                        const m = n.id.match(/n(\d+)/);
+                        if (m && +m[1] > maxNum) maxNum = +m[1];
+                    });
+                    nodeIdCounter = Math.max(nodeIdCounter, maxNum);
+
+                    graphData = { nodes: data.nodes, edges: data.edges };
+                    selectedNodeId = null;
+                    selectedEdgeId = null;
+                    connectFirstNodeId = null;
+
+                    renderAll();
+                    if (simulation) simulation.stop();
+                    createSimulation();
+                    updateCounts();
+
+                    showToast(t('toastImported'));
+                } catch (err) {
+                    showToast('Import error: ' + err.message);
+                }
+            }
+
+            const example1 = {
+                nodes: [{ id: '1', label: '1' }, { id: '2', label: '2' }, { id: '3', label: '3' }, { id: '4', label: '4' }, { id: '5', label: '5' }],
+                edges: [{ source: '1', target: '2', weight: 3 }, { source: '1', target: '3', weight: 2 }, { source: '2', target: '4', weight: 1 }, { source: '3', target: '4', weight: 4 }, { source: '4', target: '5', weight: 5 }, { source: '2', target: '5', weight: 2 }]
+            };
+            const example2 = {
+                nodes: [{ id: '1', label: 'Alice' }, { id: '2', label: 'Bob' }, { id: '3', label: 'Carol' }, { id: '4', label: 'David' }, { id: '5', label: 'Eve' }, { id: '6', label: 'Frank' }],
+                edges: [{ source: '1', target: '2', weight: 1 }, { source: '1', target: '3', weight: 2 }, { source: '2', target: '4', weight: 3 }, { source: '3', target: '4', weight: 4 }, { source: '3', target: '5', weight: 2 }, { source: '4', target: '6', weight: 1 }, { source: '5', target: '6', weight: 5 }, { source: '2', target: '5', weight: 1 }]
+            };
+
+            // 边权开关事件
+            document.getElementById('btn-weights-off').addEventListener('click', function () {
+                showWeights = false;
+                this.classList.add('active');
+                document.getElementById('btn-weights-on').classList.remove('active');
+                renderEdges();
+                if (simulation) simulation.alpha(0.2).restart();
+            });
+            document.getElementById('btn-weights-on').addEventListener('click', function () {
+                showWeights = true;
+                this.classList.add('active');
+                document.getElementById('btn-weights-off').classList.remove('active');
+                renderEdges();
+                if (simulation) simulation.alpha(0.2).restart();
+            });
+
+            document.getElementById('lang-toggle').addEventListener('click', () => {
+                currentLang = currentLang === 'en' ? 'zh' : 'en'; updateAllTexts(); renderNodes();
+                showToast(currentLang === 'zh' ? '已切换到中文' : 'Switched to English');
+            });
+            document.getElementById('btn-undirected').addEventListener('click', () => {
+                isDirected = false; document.getElementById('btn-undirected').classList.add('active');
+                document.getElementById('btn-directed').classList.remove('active');
+                selectedEdgeId = null; updateAllEdgeStyles(); renderNodes();
+            });
+            document.getElementById('btn-directed').addEventListener('click', () => {
+                isDirected = true; document.getElementById('btn-directed').classList.add('active');
+                document.getElementById('btn-undirected').classList.remove('active');
+                selectedEdgeId = null; updateAllEdgeStyles(); renderNodes();
+            });
+            document.getElementById('btn-add-node').addEventListener('click', () => {
+                const rect = svgEl.getBoundingClientRect();
+                const cx = rect.width / 2, cy = rect.height / 2;
+                const transform = d3.zoomTransform(svgEl);
+                addNodeAt((cx - transform.x) / transform.k + (Math.random() - 0.5) * 300, (cy - transform.y) / transform.k + (Math.random() - 0.5) * 300);
+            });
+            document.getElementById('btn-connect-mode').addEventListener('click', function () {
+                connectMode = !connectMode;
+                if (connectMode) { this.classList.add('active'); connectFirstNodeId = null; selectedNodeId = null; selectedEdgeId = null; renderNodes(); renderEdges(); showToast(t('toastConnectMode')); }
+                else { this.classList.remove('active'); connectFirstNodeId = null; selectedNodeId = null; renderNodes(); renderEdges(); showToast(t('toastConnectModeOff')); }
+            });
+            document.getElementById('btn-delete-selected').addEventListener('click', deleteSelected);
+            document.getElementById('btn-clear-all').addEventListener('click', clearAll);
+            document.getElementById('btn-import').addEventListener('click', () => { const v = importTextarea.value.trim(); if (v) importGraphData(v); });
+            document.getElementById('btn-load-example1').addEventListener('click', () => { importTextarea.value = JSON.stringify(example1, null, 2); importGraphData(JSON.stringify(example1)); });
+            document.getElementById('btn-load-example2').addEventListener('click', () => { importTextarea.value = JSON.stringify(example2, null, 2); importGraphData(JSON.stringify(example2)); });
+            document.getElementById('btn-export-png').addEventListener('click', exportPNG);
+            document.getElementById('btn-export-svg').addEventListener('click', exportSVG);
+            document.getElementById('btn-export-json').addEventListener('click', exportJSON);
+            document.getElementById('btn-restart-sim').addEventListener('click', restartSimulation);
+            ['slider-charge', 'slider-link', 'slider-distance', 'slider-center'].forEach(id => {
+                document.getElementById(id).addEventListener('input', function () {
+                    document.getElementById('val-' + id.replace('slider-', '')).textContent = this.value;
+                });
+                document.getElementById(id).addEventListener('change', restartSimulation);
+            });
+            document.addEventListener('keydown', (event) => {
+                if (event.target.tagName === 'TEXTAREA' || event.target.tagName === 'INPUT') return;
+                if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); deleteSelected(); }
+                if (event.key === 'Escape') { deselectAll(); if (connectMode) { connectMode = false; document.getElementById('btn-connect-mode').classList.remove('active'); showToast(t('connectModeOff')); } }
+                if (event.key === 'n' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); document.getElementById('btn-add-node').click(); }
+                if (event.key === 'c' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); document.getElementById('btn-connect-mode').click(); }
+            });
+            window.addEventListener('resize', () => { if (simulation && graphData.nodes.length > 0) restartSimulation(); });
+
+            function init() {
+                initSvg(); updateAllTexts(); updateCounts();
+                importTextarea.value = JSON.stringify(example1, null, 2);
+                importGraphData(JSON.stringify(example1));
+                isDirected = false;
+                showWeights = false;
+                document.getElementById('btn-undirected').classList.add('active');
+                document.getElementById('btn-directed').classList.remove('active');
+                document.getElementById('btn-weights-off').classList.add('active');
+                document.getElementById('btn-weights-on').classList.remove('active');
+            }
+            init();
+        })();
+    </script>
+</body>
+</html>
