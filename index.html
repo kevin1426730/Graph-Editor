@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='6' cy='18' r='3' fill='%234f6ef7'/%3E%3Ccircle cx='18' cy='6' r='3' fill='%234f6ef7'/%3E%3Ccircle cx='18' cy='18' r='3' fill='%234f6ef7'/%3E%3Cline x1='6' y1='18' x2='18' y2='6' stroke='%234f6ef7' stroke-width='2'/%3E%3Cline x1='18' y1='6' x2='18' y2='18' stroke='%234f6ef7' stroke-width='2'/%3E%3C/svg%3E">
-    <title>Graph Editor – 在线建图工具</title>
+    <title>Graph Editor</title>
     <script src="https://d3js.org/d3.v7.min.js"></script>
     <style>
         :root {
@@ -419,7 +419,6 @@
             fill: var(--edge-selected);
         }
 
-        /* 边权重文本样式 */
         .edge-weight {
             font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
             font-size: 10px;
@@ -602,7 +601,7 @@
         (function () {
             const i18n = {
                 en: {
-                    title: 'Graph Builder', nodes: 'Nodes', edges: 'Edges',
+                    title: 'Graph Editor', nodes: 'Nodes', edges: 'Edges',
                     secGraphType: 'Graph Type', undirected: 'Undirected', directed: 'Directed',
                     secWeights: 'Edge Weights', weightsOff: 'Hidden', weightsOn: 'Visible',
                     secManual: 'Manual Edit', addNode: 'Add Node', connect: 'Connect Mode',
